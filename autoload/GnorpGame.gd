@@ -370,6 +370,7 @@ var meteor_time_left: float = 240.0
 var run_number: int = 1
 var run_state: String = "playing"
 var total_victories: int = 0
+var tutorial_seen: Dictionary = {}
 var audio_muted: bool = false
 var master_volume: float = 0.8
 var auto_pan_enabled: bool = true
@@ -726,6 +727,7 @@ func continue_endless_mode() -> void:
 
 
 func reset_campaign() -> void:
+	tutorial_seen.clear()
 	amber_pure = 0.0
 	talent_ranks.clear()
 	run_number = 1
@@ -784,6 +786,7 @@ func save_game() -> bool:
 		"run_number": run_number,
 		"run_state": run_state,
 		"total_victories": total_victories,
+		"tutorial_seen": tutorial_seen,
 		"audio_muted": audio_muted,
 		"master_volume": master_volume,
 		"auto_pan_enabled": auto_pan_enabled,
@@ -862,6 +865,14 @@ func load_game() -> bool:
 		var uo_dict: Dictionary = uo_raw as Dictionary
 		for k: Variant in uo_dict:
 			upgrades_owned[String(k)] = bool(uo_dict[k])
+
+	# Older campaigns may already own one of the featured purchases.
+	var seen: Variant = data.get("tutorial_seen", {})
+	tutorial_seen = seen if seen is Dictionary else {}
+	if is_structure_built("pachy_nest"):
+		tutorial_seen["pachy_nest"] = true
+	if is_upgrade_owned("ptero_sky_beam"):
+		tutorial_seen["ptero_sky_beam"] = true
 
 	talent_ranks.clear()
 	var tr_raw: Variant = data.get("talent_ranks", {})

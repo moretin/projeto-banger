@@ -436,11 +436,12 @@ theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 4
 
 [node name="HintLabel" type="Label" parent="HudLayer/HudRoot/HintBanner/Margin"]
+unique_name_in_owner = true
+autowrap_mode = 3
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.99, 0.88, 0.54, 1)
 theme_override_font_sizes/font_size = 12
-text = "Clique no Monólito à esquerda para soltar lascas e na Pilha para recolher! Mova o mouse para os lados para explorar o vale."
 horizontal_alignment = 1
 
 [node name="CommandTray" type="PanelContainer" parent="HudLayer/HudRoot"]
@@ -628,3 +629,72 @@ layout_mode = 1
 [node name="SettingsModal" parent="HudLayer/HudRoot" instance=ExtResource("5_settings_tscn")]
 unique_name_in_owner = true
 layout_mode = 1
+
+[node name="Milestone" type="ColorRect" parent="HudLayer/HudRoot"]
+unique_name_in_owner = true
+process_mode = 3
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.045, 0.078, 0.07, 0.91)
+
+[node name="Story" type="VBoxContainer" parent="HudLayer/HudRoot/Milestone"]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -255.0
+offset_right = 255.0
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Shot" type="Control" parent="HudLayer/HudRoot/Milestone/Story"]
+custom_minimum_size = Vector2(320, 140)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="MomentActor" type="TextureRect" parent="HudLayer/HudRoot/Milestone/Story/Shot"]
+unique_name_in_owner = true
+offset_right = 84.0
+offset_bottom = 82.0
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="MomentBeam" type="ColorRect" parent="HudLayer/HudRoot/Milestone/Story/Shot"]
+unique_name_in_owner = true
+offset_left = 172.0
+offset_top = 36.0
+offset_right = 252.0
+offset_bottom = 40.0
+color = Color(1, 0.77, 0.24, 1)
+mouse_filter = 2
+
+[node name="MomentTarget" type="TextureRect" parent="HudLayer/HudRoot/Milestone/Story/Shot"]
+unique_name_in_owner = true
+offset_right = 58.0
+offset_bottom = 58.0
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="MomentTitle" type="Label" parent="HudLayer/HudRoot/Milestone/Story"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1, 0.83, 0.45, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+
+[node name="MomentCaption" type="Label" parent="HudLayer/HudRoot/Milestone/Story"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="SkipMilestone" type="Button" parent="HudLayer/HudRoot/Milestone/Story"]
+unique_name_in_owner = true
+size_flags_horizontal = 4
+custom_minimum_size = Vector2(140, 38)
+text = "Continuar"
