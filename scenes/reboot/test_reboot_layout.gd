@@ -52,6 +52,42 @@ func _run() -> void:
 		# 1) Estado inicial (sem estruturas construídas).
 		_validate_hud_bars(main, screen, dims, "inicial")
 		_validate_no_nearest_text(main, dims, "inicial")
+		var hint: Label = main.get_node("%HintLabel") as Label
+		var moment: Control = main.get_node("%Milestone") as Control
+		var skip: Button = main.get_node("%SkipMilestone") as Button
+		var title: Label = main.get_node("%MomentTitle") as Label
+		if gnorp != null:
+			_check(hint.text.contains("meteoro"), "O primeiro clique precisa de um objetivo")
+			gnorp.call("click_rock")
+			_check(hint.text.contains("depósito"), "A dica deve ensinar a recolher as lascas")
+			gnorp.call("scoop_pile")
+			var nest_cost: float = float(gnorp.call("get_structure_cost", "pachy_nest"))
+			gnorp.call("deliver_to_deposit", nest_cost - float(gnorp.get("fragments")) - 1.0)
+			await process_frame
+			_check(not moment.visible and hint.text.contains("1 fragmento"), "A revelação antecipou o custo do ninho")
+			gnorp.call("deliver_to_deposit", 1.0)
+			await process_frame
+			await process_frame
+			_check(paused and moment.visible and title.text == "Ninho Pachy", "O primeiro ninho deve ter uma cena")
+			_check(screen.encloses(skip.get_global_rect()), "Continuar fora da tela em %s" % dims)
+			var clock: float = float(gnorp.get("meteor_time_left"))
+			await process_frame
+			_check(is_equal_approx(clock, float(gnorp.get("meteor_time_left"))), "O relógio avançou durante a cena")
+			skip.pressed.emit()
+			await process_frame
+			_check(not paused and not moment.visible, "Pular deve devolver o controle sem repetir a cena")
+			gnorp.call("build_structure", "pachy_nest")
+			var refs: Dictionary = main.get("_card_refs")
+			var helmet: Button = refs["pachy_nest"]["upgrades"]["pachy_helmet"]["button"] as Button
+			await process_frame
+			await process_frame
+			var hover: InputEventMouseMotion = InputEventMouseMotion.new()
+			hover.position = helmet.get_global_rect().get_center()
+			viewport.notify_mouse_entered()
+			viewport.push_input(hover, true)
+			_check(viewport.gui_get_hovered_control() == helmet, "O botão de melhoria deve receber o hover mesmo sem saldo")
+			_check(helmet.disabled and helmet.get_tooltip().contains("+55%") and helmet.get_tooltip().contains("Faltam 75"), "Tooltip precisa explicar o efeito e o saldo que falta")
+			_check(not hint.is_visible_in_tree(), "O tutorial inicial deve terminar ao construir")
 
 		# 2) Estado populado (todas as 6 estruturas desbloqueadas/construídas + Rugido Alfa ativo).
 		if gnorp != null:
@@ -64,6 +100,19 @@ func _run() -> void:
 			gnorp.call("trigger_trex_roar")
 		for _j: int in range(3):
 			await process_frame
+		_check(moment.visible and title.text == "Raios de Âmbar", "O Poleiro deve anunciar a melhoria antes da compra")
+		if dims == RESOLUTIONS[0]:
+			await create_timer(6.5).timeout
+			_check(not moment.visible and not paused, "A cena deve devolver o controle automaticamente")
+		else:
+			skip.pressed.emit()
+		await process_frame
+		_check(not moment.visible and not paused, "As melhorias comuns não devem interromper a partida")
+		if gnorp != null:
+			gnorp.set("tutorial_seen", {})
+			_check(bool(gnorp.call("load_game")), "O save do marco deve poder ser carregado")
+			var seen: Dictionary = gnorp.get("tutorial_seen")
+			_check(seen.has("ptero_sky_beam"), "Recarregar antes de comprar não deve repetir a cena")
 
 		_validate_hud_bars(main, screen, dims, "cheio")
 		_validate_no_nearest_text(main, dims, "cheio")

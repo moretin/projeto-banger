@@ -41,6 +41,10 @@ const UPGRADE_META: Dictionary = {
 @onready var _btn_settings: Button = %SettingsButton
 
 @onready var _hint_banner: PanelContainer = %HintBanner
+@onready var _hint_text: Label = %HintLabel
+@onready var _moment: ColorRect = %Milestone
+var _moment_tween: Tween
+var _moment_station: String
 @onready var _command_tray: PanelContainer = %CommandTray
 @onready var _lbl_tray_status: Label = %TrayStatusLabel
 @onready var _btn_tray_toggle: Button = %TrayToggleButton
@@ -81,9 +85,13 @@ func _ready() -> void:
 	_rebuild_structure_cards()
 	_refresh_all_hud()
 	_sync_pan_guards()
+	_check_milestone.call_deferred()
 
 
 func _exit_tree() -> void:
+	if _moment_tween != null:
+		_moment_tween.kill()
+		get_tree().paused = false
 	_clear_cards()
 	_card_refs.clear()
 	_built_struct_keys.clear()
@@ -100,7 +108,6 @@ func _process(delta: float) -> void:
 	if GnorpGame == null:
 		return
 	_refresh_roar_indicator()
-	_refresh_hint_visibility()
 	_telemetry_timer += delta
 	if _telemetry_timer >= 0.25:
 		_telemetry_timer = 0.0
@@ -220,6 +227,7 @@ func _build_dynamic_styles() -> void:
 
 
 func _connect_ui_signals() -> void:
+	%SkipMilestone.pressed.connect(_finish_milestone)
 	_btn_cam_monolith.pressed.connect(_focus_camera_x.bind(340.0))
 	_btn_cam_pile.pressed.connect(_focus_camera_x.bind(610.0))
 	_btn_cam_valley.pressed.connect(_focus_camera_x.bind(1500.0))
@@ -277,6 +285,7 @@ func _open_settings_modal() -> void:
 
 func _on_modal_closed() -> void:
 	_sync_viewport_blocking()
+	_check_milestone.call_deferred()
 
 
 func _on_toggle_tray_pressed() -> void:
@@ -378,12 +387,88 @@ func _refresh_roar_indicator() -> void:
 func _refresh_hint_visibility() -> void:
 	if GnorpGame == null:
 		return
-	var show_hint: bool = GnorpGame.total_run_fragments < 12.0 and GnorpGame.run_state == "playing"
+	var show_hint: bool = GnorpGame.run_number == 1 and GnorpGame.run_state == "playing" and not GnorpGame.is_structure_built("pachy_nest")
 	_hint_banner.visible = show_hint
 	if show_hint:
+		var cost: float = GnorpGame.get_structure_cost("pachy_nest")
+		if GnorpGame.fragments >= cost:
+			_hint_text.text = "Clique na fundação do Ninho Pachy para construir. Seu primeiro Pachy passará a quebrar o monólito."
+		elif GnorpGame.pile_fragments > 0.0:
+			_hint_text.text = "Clique na pilha ao lado do monólito. As lascas vão para o depósito e podem ser gastas no ninho."
+		elif GnorpGame.total_run_fragments > 0.0:
+			var remaining: int = ceili(cost - GnorpGame.fragments)
+			var goal: String = "Falta 1 fragmento" if remaining == 1 else "Faltam %d fragmentos" % remaining
+			_hint_text.text = "Quebre o monólito e recolha a pilha. %s para construir o Ninho Pachy." % goal
+		else:
+			_hint_text.text = "O meteoro se aproxima. Clique no monólito à esquerda para soltar as lascas que vão financiar seu primeiro ninho."
 		var tray_h: float = 212.0 if _tray_expanded else 44.0
 		_hint_banner.offset_bottom = -(tray_h + 10.0)
 		_hint_banner.offset_top = -(tray_h + 44.0)
+
+
+func _check_milestone() -> void:
+	if not is_inside_tree() or get_tree().paused or _talent_modal.visible or _settings_modal.visible or _run_end_modal.visible:
+		return
+	if GnorpGame.run_state != "playing" and GnorpGame.run_state != "endless":
+		return
+	if not GnorpGame.tutorial_seen.has("pachy_nest") and not GnorpGame.is_structure_built("pachy_nest"):
+		if GnorpGame.is_structure_unlocked("pachy_nest") and GnorpGame.fragments >= GnorpGame.get_structure_cost("pachy_nest"):
+			_show_milestone("pachy_nest")
+			return
+	if not GnorpGame.tutorial_seen.has("ptero_sky_beam") and GnorpGame.is_structure_built("ptero_perch") and not GnorpGame.is_upgrade_owned("ptero_sky_beam"):
+		if GnorpGame.fragments >= GnorpGame.get_upgrade_cost("ptero_sky_beam"):
+			_show_milestone("ptero_sky_beam")
+
+
+func _show_milestone(id: String) -> void:
+	var airborne: bool = id == "ptero_sky_beam"
+	_moment_station = "ptero_perch" if airborne else "pachy_nest"
+	GnorpGame.tutorial_seen[id] = true
+	GnorpGame.save_game()
+	var actor: TextureRect = %MomentActor
+	var target: TextureRect = %MomentTarget
+	var beam: ColorRect = %MomentBeam
+	var title: Label = %MomentTitle
+	var caption: Label = %MomentCaption
+	actor.texture = load(str(GnorpGame.get_structure_def(_moment_station)["icon"])) as Texture2D
+	target.texture = preload("res://assets/sprites/icons/icon_meteor.png") if airborne else preload("res://assets/sprites/icons/icon_rocks.png")
+	title.text = "Raios de Âmbar" if airborne else "Ninho Pachy"
+	caption.text = "Compre a melhoria no Poleiro Ptero. Os Pteros passarão a disparar contra o meteoro." if airborne else "Construa o ninho na fundação do vale. O primeiro Pachy quebra o monólito por você. Continue recolhendo a pilha."
+	_moment.show()
+	get_tree().paused = true
+	%SkipMilestone.grab_focus()
+	actor.position = Vector2(26, 42)
+	target.position = Vector2(238, 10 if airborne else 56)
+	target.modulate = Color.WHITE
+	beam.hide()
+	_moment_tween = _moment.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_moment_tween.tween_property(actor, "position", Vector2(98, 0) if airborne else Vector2(164, 42), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if airborne:
+		_moment_tween.tween_callback(beam.show)
+	_moment_tween.tween_property(target, "modulate", Color(1.8, 1.5, 0.6), 0.12)
+	_moment_tween.tween_callback(beam.hide)
+	_moment_tween.tween_property(target, "modulate", Color.WHITE, 0.35)
+	_moment_tween.tween_interval(4.8)
+	_moment_tween.tween_callback(_finish_milestone)
+
+
+func _finish_milestone() -> void:
+	if _moment_tween == null:
+		return
+	_moment_tween.kill()
+	_moment_tween = null
+	_moment.hide()
+	get_tree().paused = false
+	_focus_struct_if_needed(_moment_station)
+	if not _tray_expanded:
+		_on_toggle_tray_pressed()
+	var refs: Dictionary = _card_refs.get(_moment_station, {})
+	var action: Control = refs.get("build_btn") as Control
+	if _moment_station == "ptero_perch" and refs.has("upgrades"):
+		action = refs["upgrades"]["ptero_sky_beam"]["button"] as Control
+	if action != null:
+		_cards_scroll.ensure_control_visible.call_deferred(action)
+	_check_milestone.call_deferred()
 
 
 func _compute_visible_struct_keys() -> Array[String]:
@@ -536,6 +621,7 @@ func _create_structure_card(s_def: Dictionary, built: bool) -> void:
 		var build_btn: Button = Button.new()
 		build_btn.custom_minimum_size = Vector2(0.0, 34.0)
 		build_btn.focus_mode = Control.FOCUS_NONE
+		build_btn.tooltip_text = "Constrói %s e traz o primeiro %s." % [s_name, str(s_def.get("dino_name", species))]
 		build_btn.pressed.connect(_on_build_structure_pressed.bind(s_id))
 		vbox.add_child(build_btn)
 		refs["build_btn"] = build_btn
@@ -543,6 +629,7 @@ func _create_structure_card(s_def: Dictionary, built: bool) -> void:
 		var recruit_btn: Button = Button.new()
 		recruit_btn.custom_minimum_size = Vector2(0.0, 30.0)
 		recruit_btn.focus_mode = Control.FOCUS_NONE
+		recruit_btn.tooltip_text = "Adiciona mais um %s ao enxame desta estrutura." % str(s_def.get("dino_name", species))
 		recruit_btn.pressed.connect(_on_recruit_dino_pressed.bind(s_id))
 		vbox.add_child(recruit_btn)
 		refs["recruit_btn"] = recruit_btn
@@ -665,6 +752,13 @@ func _refresh_cards_state() -> void:
 			var desc: String = str(up_def.get("desc", ""))
 			var up_cost: float = GnorpGame.get_upgrade_cost(up_id)
 			var owned: bool = GnorpGame.is_upgrade_owned(up_id)
+			var price: String = "Custa %s fragmentos." % GnorpGame.format_number(up_cost)
+			if owned:
+				price = "Melhoria ativa."
+			elif GnorpGame.fragments < up_cost:
+				var remaining: int = ceili(up_cost - GnorpGame.fragments)
+				price += " Falta 1." if remaining == 1 else " Faltam %d." % remaining
+			up_btn.tooltip_text = "%s\n%s\n%s\n%s" % [full_name, desc, price, detail]
 
 			if owned:
 				up_name_lbl.text = "✓ %s" % short_name
@@ -673,7 +767,6 @@ func _refresh_cards_state() -> void:
 				up_cost_lbl.add_theme_color_override("font_color", Color(0.56, 0.90, 0.64, 1.0))
 				up_btn.disabled = true
 				up_btn.add_theme_stylebox_override("disabled", _style_up_owned)
-				up_btn.tooltip_text = "%s [COMPRADO]\n%s\n%s" % [full_name, desc, detail]
 			else:
 				var can_buy: bool = GnorpGame.fragments >= up_cost
 				up_name_lbl.text = short_name
@@ -683,22 +776,10 @@ func _refresh_cards_state() -> void:
 					up_name_lbl.add_theme_color_override("font_color", Color(0.12, 0.09, 0.06, 1.0))
 					up_cost_lbl.add_theme_color_override("font_color", Color(0.18, 0.12, 0.06, 1.0))
 					up_btn.add_theme_stylebox_override("normal", _style_up_ready)
-					up_btn.tooltip_text = "%s [DISPONÍVEL — %s Frag.]\n%s\n%s" % [
-						full_name,
-						GnorpGame.format_number(up_cost),
-						desc,
-						detail
-					]
 				else:
 					up_name_lbl.add_theme_color_override("font_color", Color(0.74, 0.80, 0.76, 1.0))
 					up_cost_lbl.add_theme_color_override("font_color", Color(0.64, 0.72, 0.68, 1.0))
 					up_btn.add_theme_stylebox_override("disabled", _style_up_locked)
-					up_btn.tooltip_text = "%s [Faltam Fragmentos — %s]\n%s\n%s" % [
-						full_name,
-						GnorpGame.format_number(up_cost),
-						desc,
-						detail
-					]
 
 
 func _on_build_structure_pressed(struct_id: String) -> void:
@@ -724,6 +805,7 @@ func _on_buy_upgrade_pressed(upgrade_id: String) -> void:
 
 
 func _on_resources_changed() -> void:
+	_check_milestone.call_deferred()
 	_refresh_top_stats()
 	_refresh_hint_visibility()
 	_ensure_cards_match_unlocks()
@@ -731,6 +813,7 @@ func _on_resources_changed() -> void:
 
 
 func _on_pile_changed(_pile_amount: float, _tier: int, _capacity: float) -> void:
+	_refresh_hint_visibility()
 	_refresh_top_stats()
 
 
